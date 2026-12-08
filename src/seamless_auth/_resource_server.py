@@ -148,6 +148,14 @@ class ResourceServer:
             raise ValueError("seamless-auth: audience is required")
         if jwks_uri is not None and not _http_url(jwks_uri):
             raise ValueError("seamless-auth: jwks_uri must be an absolute http(s) URL")
+        # Keys fetched over plain http can be swapped in transit, which would let
+        # anyone on the path mint tokens for an https issuer.
+        if (
+            jwks_uri is not None
+            and urlsplit(issuer).scheme == "https"
+            and urlsplit(jwks_uri).scheme != "https"
+        ):
+            raise ValueError("seamless-auth: jwks_uri must be https when issuer is https")
         self.issuer = issuer
         self.audience = audience
         self._client = http_client or httpx2.Client(timeout=FETCH_TIMEOUT, follow_redirects=False)

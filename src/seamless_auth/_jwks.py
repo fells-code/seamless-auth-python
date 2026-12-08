@@ -24,6 +24,10 @@ REFETCH_INTERVAL = 30.0
 # A key set older than this is fetched again, so a key the API retires stops
 # verifying.
 MAX_AGE = 600.0
+# While refetches fail, a key set keeps verifying for at most this long after it
+# was last fetched. Past it, a key the API has retired, or one an attacker holds,
+# would otherwise verify for as long as the API stays unreachable.
+MAX_STALE = 3600.0
 # With no key set at all, how long a failed fetch holds off the next.
 FAILED_FETCH_BACKOFF = 5.0
 FETCH_TIMEOUT = 5.0
@@ -70,7 +74,7 @@ class JwksCache:
         while True:
             with self._lock:
                 now = time.monotonic()
-                keys = self._keys
+                keys = self._usable_keys(now)
                 fresh = self._fetched_at is not None and now - self._fetched_at < MAX_AGE
                 if keys is not None and kid in keys and (fresh or self._fetching is not None):
                     return keys[kid]
@@ -90,9 +94,17 @@ class JwksCache:
                 continue
             return self._refresh(kid)
 
+    def _usable_keys(self, now: float) -> dict[str, Jwk] | None:
+        """The cached key set, or ``None`` once it is past :data:`MAX_STALE`."""
+        if self._fetched_at is None or now - self._fetched_at >= MAX_STALE:
+            return None
+        return self._keys
+
     def _refresh(self, kid: str) -> Jwk:
         fetched: dict[str, Jwk] | None = None
         error: Exception | None = None
+        # Stamped before the fetch, so a slow fetch cannot stretch MAX_STALE.
+        started = time.monotonic()
         try:
             fetched = self._fetch()
         except Exception as err:
@@ -102,14 +114,14 @@ class JwksCache:
             with self._lock:
                 if fetched is not None:
                     self._keys = fetched
-                    self._fetched_at = time.monotonic()
+                    self._fetched_at = started
                 done, self._fetching = self._fetching, None
-                keys = self._keys
+                keys = self._usable_keys(time.monotonic())
             if done is not None:
                 done.set()
         if error is not None:
             # A stale key set keeps verifying while the API cannot be reached,
-            # rather than signing every user out.
+            # rather than signing every user out, up to MAX_STALE.
             if keys is None:
                 raise TokenError(f"jwks: {error}") from error
             log.warning("[seamless-auth] Could not refresh the JWKS (%s).", error)
