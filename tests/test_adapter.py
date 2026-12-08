@@ -364,6 +364,16 @@ def test_logout_clears_even_when_the_session_is_unreadable(api: FakeApi, path: s
         assert r.cleared(name), name
 
 
+def test_logout_clears_a_custom_named_pre_auth_cookie(api: FakeApi) -> None:
+    api.on("DELETE", "/logout", respond(200, {"message": "ok"}))
+    adapter = api.adapter(pre_auth_cookie_name="app-pre-auth")
+
+    for cookie in (access(), f"{access()}x"):
+        r = call(adapter, "DELETE", "/logout", cookie=cookie)
+        for name in ("seamless-access", "seamless-ephemeral", "app-pre-auth", "seamless-refresh"):
+            assert r.cleared(name), (cookie, name)
+
+
 def _capture() -> tuple[list[Delivery], Any]:
     got: list[Delivery] = []
     return got, got.append
@@ -535,6 +545,7 @@ def test_downloads_stream_unparsed(api: FakeApi) -> None:
     assert r.status == 200
     assert r.text == '{"a":1}\n{"b":2}\n'
     assert "content-disposition" in r.headers
+    assert r.headers["x-content-type-options"] == "nosniff"
     assert api.calls_to("GET", "/admin/auth-events/export")[0].query == "from=x"
 
 
@@ -870,6 +881,26 @@ def test_refresh_and_logout_get_the_origin_check_and_keep_the_cookies(
     # neither fetch metadata nor an Origin it passes the origin check too.
     r = call(adapter, method, path, content_type=None, cookie=REFRESH)
     assert r.status not in (403, 415), r.text
+
+
+@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
+def test_the_content_type_gate_answers_before_routing(api: FakeApi, method: str) -> None:
+    adapter = api.adapter()
+
+    r = call(adapter, method, "/no-such-route", content_type="text/plain", cookie=access())
+    assert (r.status, r.body) == (415, {"error": "unsupported_media_type"})
+    r = call(adapter, method, "/no-such-route", cookie=access())
+    assert r.status == 404
+
+
+def test_the_content_type_gate_leaves_refresh_and_logout_alone(api: FakeApi) -> None:
+    adapter = api.adapter()
+
+    r = call(adapter, "POST", "/refresh", content_type=None, cookie=REFRESH)
+    assert r.status != 415, r.text
+    for path in ("/logout", "/logout/all"):
+        r = call(adapter, "DELETE", path, content_type="text/plain", cookie=access())
+        assert r.status != 415, (path, r.text)
 
 
 def test_a_state_change_with_no_body_needs_json_or_the_transport_header(api: FakeApi) -> None:

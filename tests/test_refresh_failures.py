@@ -122,6 +122,17 @@ def test_a_401_refresh_ends_the_session(
         assert r.cleared(name), name
 
 
+def test_a_failed_silent_refresh_clears_a_custom_named_pre_auth_cookie(api: FakeApi) -> None:
+    api.on("POST", "/refresh", respond(401, {"error": "refresh_token_reused"}))
+    _route(api)
+
+    r = call(api.adapter(pre_auth_cookie_name="app-pre-auth"), *SILENT, cookie=REFRESH)
+
+    assert (r.status, r.body) == (401, {"error": "Refresh failed"})
+    for name in (*SESSION_COOKIES, "app-pre-auth"):
+        assert r.cleared(name), name
+
+
 @pytest.mark.parametrize(
     "cookie",
     [
