@@ -322,6 +322,7 @@ def test_user_of_is_exported() -> None:
         ("SEAMLESS_AUTH", {"cookie_secret": "short"}, "cookie_secret"),
         ("SEAMLESS_AUTH", {"auth_server_url": "http://auth.example.com"}, "https"),
         ("SEAMLESS_AUTH", {"no_such_option": True}, "no_such_option"),
+        ("SEAMLESS_AUTH", {"deliver": "no_such_module.deliver"}, "no_such_module"),
         ("SEAMLESS_RESOURCE_SERVER", {"issuer": "", "audience": "a"}, "issuer"),
     ],
 )

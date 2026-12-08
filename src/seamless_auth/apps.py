@@ -24,5 +24,5 @@ class SeamlessAuthConfig(AppConfig):
                 continue
             try:
                 build()
-            except (TypeError, ValueError) as err:
+            except (ImportError, TypeError, ValueError) as err:
                 raise ImproperlyConfigured(f"{setting}: {err}") from err

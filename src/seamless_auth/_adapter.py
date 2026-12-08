@@ -1248,8 +1248,8 @@ def _strip_bearer(authorization: str | None) -> str:
 def _is_loopback(host: str | None) -> bool:
     if not host:
         return False
-    host = host.lower()
-    if host == "localhost" or host.endswith(".localhost"):
+    # Literal names only: a subdomain of localhost goes to DNS on some resolvers.
+    if host.lower() == "localhost":
         return True
     try:
         return ipaddress.ip_address(host).is_loopback

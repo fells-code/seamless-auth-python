@@ -1130,7 +1130,6 @@ def test_an_http_auth_server_url_is_refused_outside_local_development(url: str) 
     [
         "http://localhost:5312",
         "http://LOCALHOST",
-        "http://api.localhost:5312",
         "http://127.0.0.1:5312",
         "http://127.10.0.1",
         "http://[::1]:5312",
