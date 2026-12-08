@@ -1358,3 +1358,21 @@ def test_logout_with_an_unreadable_access_cookie_still_ends_the_session(api: Fak
     assert r.status == 204
     for name in ("seamless-access", "seamless-ephemeral", "seamless-refresh"):
         assert r.cleared(name), name
+
+
+def test_logout_does_not_leave_its_rotation_for_the_old_refresh_cookie(api: FakeApi) -> None:
+    refreshes = [respond(200, session()), respond(401, {"error": "refresh_token_reused"})]
+
+    def refresh(request: httpx2.Request) -> httpx2.Response:
+        return refreshes.pop(0)(request)
+
+    api.on("POST", "/refresh", refresh)
+    api.on("DELETE", "/logout", respond(200, {"message": "Success"}))
+    adapter = api.adapter()
+
+    call(adapter, "DELETE", "/logout", cookie=f"{access()}x; {REFRESH}")
+    r = call(adapter, "POST", "/refresh", cookie=REFRESH)
+
+    assert len(api.calls_to("POST", "/refresh")) == 2, "the second refresh went upstream"
+    assert r.status == 401
+    assert not any(cookie.value for cookie in r.cookies.values()), "no session cookies"

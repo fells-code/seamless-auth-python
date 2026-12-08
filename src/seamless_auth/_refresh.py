@@ -84,3 +84,10 @@ class Refresher:
             flight.outcome = outcome
             flight.done.set()
         return outcome
+
+    def forget(self, key: str) -> None:
+        """Drops the rotation kept or running for ``key``, so a session that has
+        ended is not handed to a caller presenting its old refresh cookie. Callers
+        already waiting on a running rotation still get its outcome."""
+        with self._lock:
+            self._flights.pop(key, None)
