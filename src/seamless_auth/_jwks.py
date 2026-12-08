@@ -115,8 +115,12 @@ class JwksCache:
                 if fetched is not None:
                     self._keys = fetched
                     self._fetched_at = started
+                now = time.monotonic()
+                # The backoff counts from the end of an attempt, so a fetch that runs
+                # to its timeout is not followed at once by one from each waiter.
+                self._attempted_at = now
                 done, self._fetching = self._fetching, None
-                keys = self._usable_keys(time.monotonic())
+                keys = self._usable_keys(now)
             if done is not None:
                 done.set()
         if error is not None:

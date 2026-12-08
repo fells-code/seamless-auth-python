@@ -8,7 +8,14 @@ import httpx2
 import pytest
 from conftest import API_URL, JWKS, api_token
 
-from seamless_auth._jwks import MAX_AGE, MAX_STALE, REFETCH_INTERVAL, JwksCache, TokenError
+from seamless_auth._jwks import (
+    FETCH_TIMEOUT,
+    MAX_AGE,
+    MAX_STALE,
+    REFETCH_INTERVAL,
+    JwksCache,
+    TokenError,
+)
 
 JWKS_URL = f"{API_URL}/.well-known/jwks.json"
 
@@ -71,6 +78,41 @@ def test_concurrent_misses_share_one_fetch() -> None:
         for t in threads:
             t.join(10)
     assert endpoint.fetches == 2, "the misses refetched once between them"
+
+
+def test_callers_waiting_on_a_fetch_that_times_out_do_not_each_fetch_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    started = threading.Event()
+    release = threading.Event()
+    fetches = 0
+
+    def hanging(_request: httpx2.Request) -> httpx2.Response:
+        nonlocal fetches
+        fetches += 1
+        if fetches == 1:
+            started.set()
+            release.wait(10)
+        # Every fetch runs to its timeout.
+        clock[0] += FETCH_TIMEOUT
+        raise httpx2.ReadTimeout("timed out")
+
+    cache = JwksCache(JWKS_URL, httpx2.Client(transport=httpx2.MockTransport(hanging)))
+    leader = threading.Thread(target=lambda: _swallow(cache, "k1"))
+    leader.start()
+    assert started.wait(5)
+    waiters = [threading.Thread(target=lambda: _swallow(cache, "k1")) for _ in range(4)]
+    for t in waiters:
+        t.start()
+    try:
+        time.sleep(0.2)
+    finally:
+        release.set()
+        for t in [leader, *waiters]:
+            t.join(10)
+    assert fetches == 1, "the backoff counts from the end of the fetch"
 
 
 def _swallow(cache: JwksCache, kid: str) -> None:
