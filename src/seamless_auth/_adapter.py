@@ -913,6 +913,16 @@ class Adapter:
             self._config.pre_auth_cookie_name,
             self._config.refresh_cookie_name,
         ]
+        try:
+            return self._logout(headers, forwarded, bearer, path, clears)
+        finally:
+            raw = raw_cookie(headers, self._config.refresh_cookie_name)
+            if not bearer and raw:
+                self._refreshes.forget(f"cookie:{raw}")
+
+    def _logout(
+        self, headers: Headers, forwarded: _Forwarded, bearer: bool, path: str, clears: list[str]
+    ) -> _Reply:
         credential = self._credential_for(headers, forwarded, "access", bearer)
         if isinstance(credential, _Reply):
             if not bearer and self._unreadable_access_cookie(headers):
