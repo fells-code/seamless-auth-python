@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/fells-code/seamless-auth-python/compare/v0.8.0...v0.8.1) (2026-12-08)
+
+
+### Fixed
+
+* **manifest:** sync the bundled adapter manifest with the API ([#54](https://github.com/fells-code/seamless-auth-python/issues/54)) ([c408555](https://github.com/fells-code/seamless-auth-python/commit/c4085559affa0dea8619bfd671c7643acf8696be))
+
 ## [0.8.0](https://github.com/fells-code/seamless-auth-python/compare/v0.7.0...v0.8.0) (2026-12-08)
 
 
