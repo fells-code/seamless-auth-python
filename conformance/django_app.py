@@ -26,7 +26,7 @@ settings.configure(
         "django.middleware.common.CommonMiddleware",
         "django.middleware.csrf.CsrfViewMiddleware",
     ],
-    INSTALLED_APPS=[],
+    INSTALLED_APPS=["seamless_auth"],
     SEAMLESS_AUTH=_shared.adapter_options(),
 )
 

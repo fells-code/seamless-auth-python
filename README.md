@@ -86,6 +86,8 @@ def home(user: User | None = Depends(maybe_user)):
 
 ```python
 # settings.py
+INSTALLED_APPS = [..., "seamless_auth"]  # checks SEAMLESS_AUTH at startup
+
 SEAMLESS_AUTH = {
     "auth_server_url": os.environ["AUTH_SERVER_URL"],
     "cookie_secret": os.environ["COOKIE_SECRET"],
@@ -115,7 +117,10 @@ def me(request):
 only under `require_auth`, as it raises `AttributeError` on an unguarded request.
 
 `SEAMLESS_AUTH` takes the keyword arguments of `Adapter` (below). `deliver` and
-`resolve_client_ip` may be dotted paths to callables. `require_auth` works on sync and async
+`resolve_client_ip` may be dotted paths to callables. With `"seamless_auth"` in `INSTALLED_APPS`,
+the adapter is built at startup, so a bad setting (a short secret, an http `auth_server_url`) stops
+the process with `ImproperlyConfigured` rather than answering every request 500. The same holds for
+`SEAMLESS_RESOURCE_SERVER`. `require_auth` works on sync and async
 views. The auth routes are exempt from Django's CSRF middleware: the adapter does its own
 cross-site checks (below), and the client SDKs send no CSRF token.
 
@@ -292,14 +297,14 @@ form post answers 415 too. `POST /auth/refresh`, `DELETE /auth/logout` and
 
 | Argument | Default | Purpose |
 | --- | --- | --- |
-| `auth_server_url` | required | Where the adapter reaches the auth API |
+| `auth_server_url` | required | Where the adapter reaches the auth API. Must be https, except on a loopback host (`localhost`, `127.0.0.1`, `::1`) or with `insecure_cookies` |
 | `auth_server_issuer` | the URL | Expected `iss` of the API's tokens, when it differs from the URL you reach it at |
 | `audience` | the issuer | Expected `aud` of the API's tokens |
 | `cookie_secret` | required | Signs the session cookies (32 bytes or more, and not a placeholder) |
 | `service_secret` | required | The service token, read from `SEAMLESS_SERVICE_TOKEN` in the examples; the same value as the API's `API_SERVICE_TOKEN` (32 bytes or more, and not a placeholder) |
 | `jwks_kid` | `dev-main` | `kid` header on service tokens |
 | `cookie_domain` | none | Cookie `Domain` |
-| `insecure_cookies` | `False` | Drops `Secure`, and allows placeholder secrets, for local development over HTTP |
+| `insecure_cookies` | `False` | Drops `Secure`, and allows placeholder secrets and an http `auth_server_url`, for local development over HTTP |
 | `same_site` | `Lax` | Cookie `SameSite`. A frontend on another site than the API needs `None` |
 | `allowed_origins` | none (the `Origin` must match `Host`) | The only origins allowed to change state from a same-site page or without fetch metadata; `[]` allows none |
 | `access_cookie_name`, `refresh_cookie_name` | `seamless-access`, `seamless-refresh` | Session cookie names |

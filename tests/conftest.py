@@ -20,7 +20,7 @@ from seamless_auth._jwt import sign_hs256, verify_hs256
 
 TEST_SECRET = "cookie-secret-cookie-secret-cookie-secret"
 TEST_SERVICE = "service-secret-service-secret-service-secret"
-API_URL = "http://auth.test"
+API_URL = "https://auth.test"
 
 _KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
