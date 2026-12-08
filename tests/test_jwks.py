@@ -8,7 +8,7 @@ import httpx2
 import pytest
 from conftest import API_URL, JWKS, api_token
 
-from seamless_auth._jwks import REFETCH_INTERVAL, JwksCache, TokenError
+from seamless_auth._jwks import MAX_AGE, MAX_STALE, REFETCH_INTERVAL, JwksCache, TokenError
 
 JWKS_URL = f"{API_URL}/.well-known/jwks.json"
 
@@ -122,3 +122,35 @@ def test_a_key_published_for_another_use_does_not_verify(member: str, value: str
 
     with pytest.raises(TokenError):
         cache.verify(api_token("u1", "access"), API_URL, API_URL)
+
+
+def test_a_stale_key_set_verifies_only_up_to_the_ceiling(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = [1000.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    up = [True]
+
+    def handle(_request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, json=JWKS) if up[0] else httpx2.Response(503)
+
+    cache = JwksCache(JWKS_URL, httpx2.Client(transport=httpx2.MockTransport(handle)))
+    kid = str(JWKS["keys"][0]["kid"])
+    cache.key(kid)
+    up[0] = False
+
+    # Past the fresh window, a failed refetch keeps the cached set verifying.
+    clock[0] += MAX_AGE + 1
+    cache.key(kid)
+    clock[0] += MAX_STALE - MAX_AGE - 2
+    cache.key(kid)
+
+    # Past the ceiling it stops, whether a refetch is due or held off.
+    clock[0] += 1
+    with pytest.raises(TokenError):
+        cache.key(kid)
+    with pytest.raises(TokenError):
+        cache.key(kid)
+
+    # A fetch that succeeds again restores it.
+    up[0] = True
+    clock[0] += REFETCH_INTERVAL + 1
+    assert cache.key(kid) is not None

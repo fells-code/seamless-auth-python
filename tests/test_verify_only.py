@@ -164,6 +164,11 @@ def test_an_http_jwks_uri_is_fine_under_an_http_issuer() -> None:
     assert seen == ["http://login.test/.well-known/openid-configuration", JWKS_URI_HTTP]
 
 
+def test_an_explicit_http_jwks_uri_is_accepted_under_an_http_issuer() -> None:
+    server = ResourceServer("http://login.test", AUDIENCE, jwks_uri=JWKS_URI_HTTP)
+    assert server.issuer == "http://login.test"
+
+
 def test_a_failed_discovery_is_401_and_retried_at_most_every_five_seconds(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -221,6 +226,14 @@ def test_a_large_discovery_document_is_refused() -> None:
         ({"issuer": ISSUER, "audience": ""}, "audience"),
         ({"issuer": ISSUER, "audience": None}, "audience"),
         ({"issuer": ISSUER, "audience": AUDIENCE, "jwks_uri": "/jwks"}, "jwks_uri"),
+        (
+            {"issuer": ISSUER, "audience": AUDIENCE, "jwks_uri": JWKS_URI_HTTP},
+            "jwks_uri must be https",
+        ),
+        (
+            {"issuer": ISSUER, "audience": AUDIENCE, "jwks_uri": "HTTP://keys.test/jwks"},
+            "jwks_uri must be https",
+        ),
     ],
 )
 def test_construction_errors(options: dict[str, Any], message: str) -> None:

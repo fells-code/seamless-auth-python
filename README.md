@@ -535,12 +535,13 @@ A token passes only if all of these hold, and anything else answers 401 `invalid
 - `scope`, `acr`, `sid` strings, `amr` and `roles` lists of strings, `auth_time` a number and
   `org_id` a string or null, where present.
 
-Keys come from `jwks_uri` when you pass one. Otherwise the first request fetches
+Keys come from `jwks_uri` when you pass one, which must be https under an https issuer. Otherwise the first request fetches
 `<issuer>/.well-known/openid-configuration` (5 second timeout, 256 KiB at most), which must name
 the same `issuer` and an http(s) `jwks_uri` (https under an https issuer). Discovery succeeds once
 per process; a failure answers 401 and is retried at most every 5 seconds. The key set is cached
 as the adapter caches the auth API's: a new `kid` refetches it at most every 30 seconds, and it is
-fetched again after 10 minutes.
+fetched again after 10 minutes. While that refetch fails the cached keys keep verifying, for at
+most an hour after the last fetch that succeeded; past that, tokens answer 401 until one does.
 
 `VerifiedUser` carries `sub`, `client_id`, `scopes` (the `scope` claim split on spaces), `roles`,
 `sid`, `org_id`, `acr`, `amr`, `auth_time`, `exp`, `iat`, the raw `token` and every `claims`.
