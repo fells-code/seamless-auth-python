@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.8.0](https://github.com/fells-code/seamless-auth-python/compare/v0.7.0...v0.8.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* an http auth_server_url on a host that is not loopback is refused unless insecure_cookies is set. Serve the auth API over https.
+
+### Fixed
+
+* clear the pre-auth cookie on logout, mark passthrough bodies nosniff, gate content type before routing ([#49](https://github.com/fells-code/seamless-auth-python/issues/49)) ([f98fdbd](https://github.com/fells-code/seamless-auth-python/commit/f98fdbdc6e392e77cabcb99d82f3ca366b73c403))
+* count the JWKS backoff from the end of a fetch and drop the kept rotation on logout ([#53](https://github.com/fells-code/seamless-auth-python/issues/53)) ([6568278](https://github.com/fells-code/seamless-auth-python/commit/656827874263be7ff5eacf3e97ffdd14fc779171))
+* **jwks:** cap stale key use at an hour and refuse an http jwks_uri under an https issuer ([#48](https://github.com/fells-code/seamless-auth-python/issues/48)) ([3d5d04e](https://github.com/fells-code/seamless-auth-python/commit/3d5d04e725eb32580ff5881b1a0f06881a7397bb))
+* refuse an http auth server URL outside local development and check Django settings at startup ([#50](https://github.com/fells-code/seamless-auth-python/issues/50)) ([5fe418d](https://github.com/fells-code/seamless-auth-python/commit/5fe418df516acac69a7806efe21efe0f05f8c867))
+
 ## [0.7.0](https://github.com/fells-code/seamless-auth-python/compare/v0.6.0...v0.7.0) (2026-11-21)
 
 
