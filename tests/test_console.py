@@ -34,6 +34,7 @@ def test_the_console_is_proxied_from_the_auth_api(api: FakeApi) -> None:
     assert r.text == "console();"
     assert r.headers["content-type"] == "text/javascript"
     assert r.headers["cache-control"] == "max-age=60"
+    assert r.headers["x-content-type-options"] == "nosniff"
     assert "set-cookie" not in r.headers
     recorded = api.calls_to("GET", "/console/assets/app.js")[0]
     assert recorded.query == "v=2"

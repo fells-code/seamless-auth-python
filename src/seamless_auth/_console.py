@@ -129,6 +129,9 @@ class Console:
         headers = [
             (name, response.headers[name]) for name in FORWARDED_HEADERS if name in response.headers
         ]
+        # Served on the application's origin, so never left for a browser to sniff.
+        if "x-content-type-options" not in response.headers:
+            headers.append(("x-content-type-options", "nosniff"))
         if method == "HEAD":
             response.close()
             return AuthResponse(response.status_code, headers, b"")

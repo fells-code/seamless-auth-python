@@ -372,9 +372,26 @@ class Adapter:
         # still logout and never fall through to a route that clears less.
         special = "/".join(s for s in request.path.split("/") if s).lower()
 
-        if method == "POST" and special == "refresh":
+        # The body goes upstream as JSON, so it has to be JSON. A cross-site form can
+        # send a text/plain body shaped like JSON with no CORS preflight; read as
+        # JSON, that would be a sign-in the victim never made. A state change with no
+        # body needs a JSON content type or the transport header all the same: either
+        # one forces a preflight, which a form on a sibling subdomain cannot pass.
+        # Checked before routing, as the Go adapter does, so an unknown route answers
+        # the same as a known one. Refresh and logout carry no body to forward.
+        is_refresh = method == "POST" and special == "refresh"
+        is_logout = method == "DELETE" and special in ("logout", "logout/all")
+        if method not in _SAFE_METHODS and not (is_refresh or is_logout):
+            has_body = bool(request.body and request.body.strip())
+            if not (
+                _is_explicit_json(request.headers.get("content-type"))
+                or (not has_body and request.headers.get(TRANSPORT_HEADER) is not None)
+            ):
+                return self._write(_error(415, "unsupported_media_type"), bearer)
+
+        if is_refresh:
             reply = self._refresh_route(request.headers, forwarded, bearer)
-        elif method == "DELETE" and special in ("logout", "logout/all"):
+        elif is_logout:
             reply = self._logout_route(request.headers, forwarded, bearer, f"/{special}")
         else:
             found = self._manifest.get().find(method, request.path)
@@ -413,6 +430,9 @@ class Adapter:
                 value = raw.headers.get(name)
                 if value:
                     headers.append((name, value))
+            # The upstream body is passed through as it came, so a browser must not
+            # sniff it into something it was not labelled as, such as HTML.
+            headers.append(("x-content-type-options", "nosniff"))
             return AuthResponse(reply.status, headers, _stream(raw), raw.close, cookies)
         if reply.body is None:
             return AuthResponse(reply.status, headers, b"", cookies=cookies)
@@ -522,6 +542,7 @@ class Adapter:
                 reply.clear = [
                     self._config.access_cookie_name,
                     self._config.registration_cookie_name,
+                    self._config.pre_auth_cookie_name,
                     self._config.refresh_cookie_name,
                 ]
                 return reply
@@ -571,16 +592,6 @@ class Adapter:
         if request.body_too_large:
             return _error(413, "payload_too_large")
         body = request.body if request.body and request.body.strip() else None
-        # The body goes upstream as JSON, so it has to be JSON. A cross-site form can
-        # send a text/plain body shaped like JSON with no CORS preflight; read as
-        # JSON, that would be a sign-in the victim never made. A state change with no
-        # body needs a JSON content type or the transport header all the same: either
-        # one forces a preflight, which a form on a sibling subdomain cannot pass.
-        if route.method not in _SAFE_METHODS and not (
-            _is_explicit_json(request.headers.get("content-type"))
-            or (body is None and request.headers.get(TRANSPORT_HEADER) is not None)
-        ):
-            return _error(415, "unsupported_media_type")
 
         authorization: str | None
         cookies: list[CookieWrite]
@@ -891,6 +902,7 @@ class Adapter:
         clears = [
             self._config.access_cookie_name,
             self._config.registration_cookie_name,
+            self._config.pre_auth_cookie_name,
             self._config.refresh_cookie_name,
         ]
         credential = self._credential_for(headers, forwarded, "access", bearer)
