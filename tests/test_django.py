@@ -314,3 +314,64 @@ def test_user_of_is_exported() -> None:
     import seamless_auth.django as binding
 
     assert "user_of" in binding.__all__
+
+
+@pytest.mark.parametrize(
+    ("setting", "options", "message"),
+    [
+        ("SEAMLESS_AUTH", {"cookie_secret": "short"}, "cookie_secret"),
+        ("SEAMLESS_AUTH", {"auth_server_url": "http://auth.example.com"}, "https"),
+        ("SEAMLESS_AUTH", {"no_such_option": True}, "no_such_option"),
+        ("SEAMLESS_AUTH", {"deliver": "no_such_module.deliver"}, "no_such_module"),
+        ("SEAMLESS_RESOURCE_SERVER", {"issuer": "", "audience": "a"}, "issuer"),
+    ],
+)
+def test_the_app_config_refuses_bad_settings_at_startup(
+    setting: str, options: dict[str, Any], message: str
+) -> None:
+    from django.core.exceptions import ImproperlyConfigured
+
+    import seamless_auth
+    from seamless_auth.apps import SeamlessAuthConfig
+    from seamless_auth.django import _reset_resource_server
+
+    if setting == "SEAMLESS_AUTH":
+        options = {
+            "auth_server_url": API_URL,
+            "cookie_secret": TEST_SECRET,
+            "service_secret": TEST_SERVICE,
+            **options,
+        }
+    _reset_adapter()
+    _reset_resource_server()
+    try:
+        with (
+            override_settings(**{setting: options}),
+            pytest.raises(ImproperlyConfigured, match=message),
+        ):
+            SeamlessAuthConfig("seamless_auth", seamless_auth).ready()
+    finally:
+        _reset_adapter()
+        _reset_resource_server()
+
+
+def test_the_app_config_builds_the_adapter_at_startup() -> None:
+    import seamless_auth
+    from seamless_auth.apps import SeamlessAuthConfig
+    from seamless_auth.django import get_adapter
+
+    options = {
+        "auth_server_url": API_URL,
+        "cookie_secret": TEST_SECRET,
+        "service_secret": TEST_SERVICE,
+    }
+    _reset_adapter()
+    try:
+        with override_settings(SEAMLESS_AUTH=options, SEAMLESS_RESOURCE_SERVER=None):
+            SeamlessAuthConfig("seamless_auth", seamless_auth).ready()
+            built = seamless_auth.django._adapter
+            assert built is not None
+            assert built is get_adapter()
+            assert built.config.auth_server_url == API_URL
+    finally:
+        _reset_adapter()

@@ -1137,6 +1137,50 @@ def test_construction_refuses_weak_or_missing_configuration(options: dict[str, A
 
 
 @pytest.mark.parametrize(
+    "url",
+    [
+        "http://auth.example.com",
+        "HTTP://auth.example.com",
+        "http://10.0.0.5:5312",
+        "http://auth-api:5312",
+    ],
+)
+def test_an_http_auth_server_url_is_refused_outside_local_development(url: str) -> None:
+    settings: dict[str, Any] = {
+        "auth_server_url": url,
+        "cookie_secret": TEST_SECRET,
+        "service_secret": TEST_SERVICE,
+    }
+    with pytest.raises(ValueError, match="auth_server_url must be https"):
+        Adapter(**settings)
+    Adapter(**settings, insecure_cookies=True)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://localhost:5312",
+        "http://LOCALHOST",
+        "http://127.0.0.1:5312",
+        "http://127.10.0.1",
+        "http://[::1]:5312",
+        "https://auth.example.com",
+    ],
+)
+def test_an_http_auth_server_url_on_a_loopback_host_is_allowed(url: str) -> None:
+    Adapter(auth_server_url=url, cookie_secret=TEST_SECRET, service_secret=TEST_SERVICE)
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["http://localhost.example.com", "http://127.0.0.1.example.com", "http://[::ffff:10.0.0.1]"],
+)
+def test_a_loopback_lookalike_is_not_loopback(url: str) -> None:
+    with pytest.raises(ValueError, match="auth_server_url must be https"):
+        Adapter(auth_server_url=url, cookie_secret=TEST_SECRET, service_secret=TEST_SERVICE)
+
+
+@pytest.mark.parametrize(
     ("content_type", "want"),
     [
         (None, True),

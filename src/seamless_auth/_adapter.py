@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import ipaddress
 import json
 import logging
 import re
@@ -245,6 +246,13 @@ class Adapter:
         parsed = urlsplit(url)
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
             raise ValueError("seamless-auth: auth_server_url must be an http or https URL")
+        # The service token and every user's tokens travel on this connection, so
+        # plain http is for local development only.
+        if parsed.scheme == "http" and not insecure_cookies and not _is_loopback(parsed.hostname):
+            raise ValueError(
+                "seamless-auth: auth_server_url must be https. http is allowed only for a "
+                "loopback host or with insecure_cookies, for local development"
+            )
         if len((cookie_secret or "").encode()) < MIN_SECRET_LENGTH:
             raise ValueError(
                 f"seamless-auth: cookie_secret must be at least {MIN_SECRET_LENGTH} bytes"
@@ -1247,6 +1255,18 @@ def _cancel_token(raw: Any) -> str | None:
 
 def _strip_bearer(authorization: str | None) -> str:
     return authorization[7:] if authorization and authorization.startswith("Bearer ") else ""
+
+
+def _is_loopback(host: str | None) -> bool:
+    if not host:
+        return False
+    # Literal names only: a subdomain of localhost goes to DNS on some resolvers.
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 def _is_placeholder(secret: str) -> bool:
